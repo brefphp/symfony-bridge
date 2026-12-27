@@ -37,6 +37,7 @@ trait BrefKernelTrait
         $this->configureShareDir();
 
         // The method exists since Symfony 7.4
+        // @phpstan-ignore function.alreadyNarrowedType
         return method_exists(parent::class, 'getShareDir') ? parent::getShareDir() : $this->getCacheDir();
     }
 

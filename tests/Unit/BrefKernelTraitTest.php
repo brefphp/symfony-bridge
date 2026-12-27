@@ -4,6 +4,7 @@ namespace Bref\SymfonyBridge\Test\Unit;
 
 use Bref\SymfonyBridge\Test\Fixtures\CustomKernel;
 use PHPUnit\Framework\TestCase;
+use Symfony\Bundle\FrameworkBundle\HttpCache\HttpCache;
 use Symfony\Component\Filesystem\Filesystem;
 
 class BrefKernelTraitTest extends TestCase
@@ -80,5 +81,34 @@ class BrefKernelTraitTest extends TestCase
         $kernel = new CustomKernel(self::ENVIRONMENT, false, $this->projectDir);
 
         self::assertSame(self::LAMBDA_CACHE_DIR, $kernel->getShareDir());
+    }
+
+    public function testItUsesTheWarmedUpCacheWhenTheHttpCacheIsCreatedBeforeTheKernelBoots(): void
+    {
+        $kernel = new CustomKernel(self::ENVIRONMENT, false, $this->projectDir);
+        new HttpCache($kernel);
+        $kernel->boot();
+        self::assertDirectoryExists($this->projectDir . '/var/cache/' . self::ENVIRONMENT . '/http_cache');
+
+        putenv('LAMBDA_TASK_ROOT=/var/task');
+
+        $kernel = new CustomKernel(self::ENVIRONMENT, false, $this->projectDir);
+        new HttpCache($kernel);
+        $kernel->boot();
+
+        self::assertFalse($kernel->containerWasCompiled);
+        self::assertFalse(is_link(self::LAMBDA_CACHE_DIR . '/http_cache'), 'The HTTP cache must be writable');
+    }
+
+    public function testItPreparesTheCacheDirectoryOnce(): void
+    {
+        (new CustomKernel(self::ENVIRONMENT, false, $this->projectDir))->boot();
+
+        putenv('LAMBDA_TASK_ROOT=/var/task');
+        (new CustomKernel(self::ENVIRONMENT, false, $this->projectDir))->boot();
+        (new Filesystem)->dumpFile($this->projectDir . '/var/cache/' . self::ENVIRONMENT . '/new-file', '');
+        (new CustomKernel(self::ENVIRONMENT, false, $this->projectDir))->boot();
+
+        self::assertFileNotExists(self::LAMBDA_CACHE_DIR . '/new-file');
     }
 }

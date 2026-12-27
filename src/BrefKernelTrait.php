@@ -94,7 +94,9 @@ trait BrefKernelTrait
 
     protected function prepareCacheDir(string $readOnlyDir, string $writeDir): void
     {
-        if (! $this->isLambda() || is_dir($writeDir) || ! is_dir($readOnlyDir)) {
+        // The directory can exist without being prepared: Symfony's `HttpCache` creates it before the kernel boots
+        $preparedMarker = "$writeDir/.prepared-by-bref";
+        if (! $this->isLambda() || is_file($preparedMarker) || ! is_dir($readOnlyDir)) {
             return;
         }
 
@@ -122,13 +124,17 @@ trait BrefKernelTrait
             // Symlink all other directories
             // This is especially important with the Container* directories since it uses require_once statements
             if (is_dir("$readOnlyDir/$item")) {
-                $filesystem->symlink("$readOnlyDir/$item", "$writeDir/$item");
+                if (! is_dir("$writeDir/$item")) {
+                    $filesystem->symlink("$readOnlyDir/$item", "$writeDir/$item");
+                }
                 continue;
             }
 
             // Copy all other files.
             $filesystem->copy("$readOnlyDir/$item", "$writeDir/$item");
         }
+
+        $filesystem->touch($preparedMarker);
 
         $this->logToStderr(sprintf(
             'Symfony cache directory prepared in %s ms.',

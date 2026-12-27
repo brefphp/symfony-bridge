@@ -64,8 +64,21 @@ class BrefKernelTraitTest extends TestCase
         self::assertFalse($kernel->containerWasCompiled);
         $cacheDir = realpath(self::LAMBDA_CACHE_DIR);
         self::assertSame($cacheDir, $kernel->getContainer()->getParameter('kernel.cache_dir'));
-        if (method_exists($kernel, 'getShareDir')) {
+        if ($kernel->getContainer()->hasParameter('kernel.share_dir')) {
             self::assertSame($cacheDir, $kernel->getContainer()->getParameter('kernel.share_dir'));
         }
+    }
+
+    /**
+     * The HTTP cache of Symfony does this
+     */
+    public function testTheShareDirIsWritableBeforeTheKernelBoots(): void
+    {
+        putenv('LAMBDA_TASK_ROOT=/var/task');
+        $_SERVER['APP_SHARE_DIR'] = 'var/share';
+
+        $kernel = new CustomKernel(self::ENVIRONMENT, false, $this->projectDir);
+
+        self::assertSame(self::LAMBDA_CACHE_DIR, $kernel->getShareDir());
     }
 }

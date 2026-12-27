@@ -29,6 +29,17 @@ trait BrefKernelTrait
         return parent::getCacheDir();
     }
 
+    /**
+     * Symfony can call this method before booting the kernel, for example to create its HTTP cache.
+     */
+    public function getShareDir(): ?string
+    {
+        $this->configureShareDir();
+
+        // The method exists since Symfony 7.4
+        return method_exists(parent::class, 'getShareDir') ? parent::getShareDir() : $this->getCacheDir();
+    }
+
     public function getLogDir(): string
     {
         if ($this->isLambda()) {
@@ -49,7 +60,6 @@ trait BrefKernelTrait
      */
     public function handle(Request $request, int $type = HttpKernelInterface::MAIN_REQUEST, bool $catch = true): Response
     {
-        $this->configureShareDir();
         $this->prepareCacheDir(parent::getCacheDir(), $this->getCacheDir());
 
         return parent::handle($request, $type, $catch);
@@ -63,7 +73,6 @@ trait BrefKernelTrait
      */
     public function boot(): void
     {
-        $this->configureShareDir();
         $this->prepareCacheDir(parent::getCacheDir(), $this->getCacheDir());
         $this->ensureLogDir($this->getLogDir());
 

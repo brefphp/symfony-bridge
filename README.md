@@ -35,26 +35,6 @@ use Symfony\Component\Routing\RouteCollectionBuilder;
 
 Now you are up and running.
 
-### Using another base kernel
-
-If your kernel must extend another class than the Symfony `Kernel` (for example a kernel shared between projects), use `BrefKernelTrait` instead of extending `BrefKernel`:
-
-```diff
-// src/Kernel.php
-
-namespace App;
-
-+ use Bref\SymfonyBridge\BrefKernelTrait;
-
-class Kernel extends CustomKernel
-{
-+    use BrefKernelTrait;
-
-    // ...
-```
-
-`MicroKernelTrait` must be used in the parent class (`CustomKernel` here): PHP does not allow both traits in the same class because they define the same methods.
-
 ## Optimize first request
 
 The first HTTP request that hits your application after you deployed a new version

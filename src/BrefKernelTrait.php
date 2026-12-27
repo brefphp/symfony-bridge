@@ -7,6 +7,11 @@ use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
 use Symfony\Component\HttpKernel\HttpKernelInterface;
 
+/**
+ * The logic of `BrefKernel`, for applications that must extend another kernel.
+ *
+ * The parent class must be (or extend) the Symfony `Kernel` class.
+ */
 // phpcs:ignore SlevomatCodingStandard.Classes.SuperfluousTraitNaming.SuperfluousSuffix
 trait BrefKernelTrait
 {
@@ -44,6 +49,7 @@ trait BrefKernelTrait
      */
     public function handle(Request $request, int $type = HttpKernelInterface::MAIN_REQUEST, bool $catch = true): Response
     {
+        $this->configureShareDir();
         $this->prepareCacheDir(parent::getCacheDir(), $this->getCacheDir());
 
         return parent::handle($request, $type, $catch);
@@ -57,6 +63,7 @@ trait BrefKernelTrait
      */
     public function boot(): void
     {
+        $this->configureShareDir();
         $this->prepareCacheDir(parent::getCacheDir(), $this->getCacheDir());
         $this->ensureLogDir($this->getLogDir());
 
@@ -133,6 +140,27 @@ trait BrefKernelTrait
 
         $filesystem = new Filesystem;
         $filesystem->mkdir($writeLogDir);
+    }
+
+    /**
+     * Since Symfony 7.4, `cache.app` is stored in the share dir, and the Symfony skeleton sets
+     * `APP_SHARE_DIR=var/share`. That directory is in the project, which is read-only on Lambda.
+     *
+     * Without a relative `APP_SHARE_DIR`, Symfony uses the cache dir as the share dir. The compiled
+     * container then resolves it from the location of the cache dir at runtime, like `kernel.cache_dir`:
+     * it points to `/tmp/cache` on Lambda even when the cache was warmed up before deploying.
+     * An absolute `APP_SHARE_DIR` (for example an EFS mount) is kept.
+     *
+     * This applies outside Lambda too, because the container is usually compiled before deploying.
+     */
+    private function configureShareDir(): void
+    {
+        $shareDir = $_SERVER['APP_SHARE_DIR'] ?? null;
+        if (! is_string($shareDir) || (new Filesystem)->isAbsolutePath($shareDir)) {
+            return;
+        }
+
+        unset($_SERVER['APP_SHARE_DIR']);
     }
 
     /**

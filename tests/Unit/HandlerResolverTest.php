@@ -54,4 +54,22 @@ class HandlerResolverTest extends TestCase
         self::assertInstanceOf(RequestHandlerInterface::class, $handler);
         self::assertInstanceOf(KernelAdapter::class, $handler);
     }
+
+    public function test runtime options can be provided as JSON(): void
+    {
+        $server = $_SERVER;
+        $env = $_ENV;
+        try {
+            $_SERVER['APP_RUNTIME_OPTIONS'] = '{"disable_dotenv":true}';
+            $_ENV['APP_RUNTIME_OPTIONS'] = 'invalid JSON';
+            self::assertTrue((new HandlerResolver)->has(MyService::class));
+
+            unset($_SERVER['APP_RUNTIME_OPTIONS']);
+            $this->expectException(\JsonException::class);
+            (new HandlerResolver)->has(MyService::class);
+        } finally {
+            $_SERVER = $server;
+            $_ENV = $env;
+        }
+    }
 }

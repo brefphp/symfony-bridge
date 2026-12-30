@@ -14,14 +14,10 @@ use Symfony\Component\HttpKernel\Event\RequestEvent;
 final class ClientIpListener
 {
     /**
-     * Runs before the listeners that use the IP address of the client, e.g. the firewall.
+     * Runs before the listeners that use the IP address of the client, e.g. the firewall
+     * or the `WebProcessor` of Monolog (4096).
      */
-    public const PRIORITY = 1024;
-
-    /**
-     * What `trusted_proxies` contains with the configuration recommended for Bref: `127.0.0.1` or `REMOTE_ADDR`.
-     */
-    private const TRUSTED_PROXIES = ['127.0.0.1'];
+    public const PRIORITY = 8192;
 
     public function __invoke(RequestEvent $event): void
     {
@@ -34,11 +30,24 @@ final class ClientIpListener
         // Set by Bref, unless it doesn't know the IP address (e.g. behind a load balancer)
         $clientIp = $request->server->get('BREF_CLIENT_IP');
 
-        // Applications that trust other proxies (e.g. the addresses of a CDN) decide how the IP address is found
-        $usesRecommendedTrustedProxies = array_unique(Request::getTrustedProxies()) === self::TRUSTED_PROXIES;
-
-        if ($clientIp !== null && $usesRecommendedTrustedProxies) {
-            $request->headers->set('X-Forwarded-For', $clientIp);
+        if ($clientIp === null || ! $this->usesRecommendedTrustedProxies($request)) {
+            return;
         }
+
+        $request->headers->set('X-Forwarded-For', $clientIp);
+        // Sub-requests are created from the server variables
+        $request->server->set('HTTP_X_FORWARDED_FOR', $clientIp);
+    }
+
+    /**
+     * Applications that trust other proxies (e.g. the addresses of a CDN) decide how the IP address is found.
+     */
+    private function usesRecommendedTrustedProxies(Request $request): bool
+    {
+        $trustedProxies = Request::getTrustedProxies();
+
+        // Symfony replaces `REMOTE_ADDR` with its value, which is not 127.0.0.1 without PHP-FPM
+        return $trustedProxies !== []
+            && array_diff($trustedProxies, ['127.0.0.1', $request->server->get('REMOTE_ADDR')]) === [];
     }
 }

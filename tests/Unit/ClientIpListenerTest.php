@@ -11,6 +11,8 @@ use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\Filesystem\Filesystem;
 use Symfony\Component\HttpFoundation\Request;
 use Symfony\Component\HttpFoundation\Response;
+use Symfony\Component\HttpKernel\Controller\ControllerReference;
+use Symfony\Component\HttpKernel\Fragment\InlineFragmentRenderer;
 use Symfony\Component\HttpKernel\Kernel;
 
 class ClientIpListenerTest extends TestCase
@@ -49,6 +51,26 @@ class ClientIpListenerTest extends TestCase
         return [['127.0.0.1'], ['REMOTE_ADDR'], ['127.0.0.1,REMOTE_ADDR']];
     }
 
+    public function test clients cannot choose their IP address without FPM()
+    {
+        // Without PHP-FPM, REMOTE_ADDR is the source IP address of the request
+        $_SERVER['REMOTE_ADDR'] = self::CLIENT_IP;
+
+        self::assertSame(self::CLIENT_IP, $this->clientIp('REMOTE_ADDR', [
+            'REMOTE_ADDR' => self::CLIENT_IP,
+            'BREF_CLIENT_IP' => self::CLIENT_IP,
+            'HTTP_X_FORWARDED_FOR' => self::FORGED_IP,
+        ]));
+    }
+
+    public function test clients cannot choose their IP address in fragments()
+    {
+        self::assertSame(self::CLIENT_IP, $this->clientIp('127.0.0.1', [
+            'BREF_CLIENT_IP' => self::CLIENT_IP,
+            'HTTP_X_FORWARDED_FOR' => self::FORGED_IP,
+        ], 'kernel::showIpInFragment'));
+    }
+
     public function test applications can trust other proxies()
     {
         self::assertSame(self::CLIENT_IP, $this->clientIp('127.0.0.1,198.51.100.0/24', [
@@ -72,7 +94,7 @@ class ClientIpListenerTest extends TestCase
         ]));
     }
 
-    private function clientIp(string $trustedProxies, array $server): string
+    private function clientIp(string $trustedProxies, array $server, string $controller = 'kernel::showIp'): string
     {
         $kernel = new class($this->projectDir, $trustedProxies) extends Kernel {
             use MicroKernelTrait;
@@ -114,10 +136,17 @@ class ClientIpListenerTest extends TestCase
             {
                 return new Response((string) $request->getClientIp());
             }
+
+            public function showIpInFragment(Request $request): Response
+            {
+                $renderer = new InlineFragmentRenderer($this);
+
+                return $renderer->render(new ControllerReference('kernel::showIp'), $request);
+            }
         };
 
         $request = Request::create('/', 'GET', [], [], [], $server + ['REMOTE_ADDR' => '127.0.0.1']);
-        $request->attributes->set('_controller', 'kernel::showIp');
+        $request->attributes->set('_controller', $controller);
 
         return (string) $kernel->handle($request, 1, false)->getContent();
     }
